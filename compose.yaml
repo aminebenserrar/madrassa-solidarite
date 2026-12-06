@@ -1,0 +1,63 @@
+name: madrassa-solidarite
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${SQL_PASSWORD:?Initialisez le fichier .env}
+    volumes:
+      - sql-data:/var/opt/mssql
+    healthcheck:
+      test: [CMD-SHELL, '/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -C -Q "SELECT 1" -b -o /dev/null']
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+  db-init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      SQL_PASSWORD: ${SQL_PASSWORD}
+    entrypoint: [/bin/bash, -c]
+    command: ['/opt/mssql-tools18/bin/sqlcmd -S db -U sa -P "$$SQL_PASSWORD" -C -b -Q "IF DB_ID(N''Madrassa'') IS NULL CREATE DATABASE Madrassa"']
+  api:
+    build: ./backend
+    depends_on:
+      db-init: {condition: service_completed_successfully}
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:sqlserver://db:1433;databaseName=Madrassa;encrypt=true;trustServerCertificate=true
+      SPRING_DATASOURCE_USERNAME: sa
+      SPRING_DATASOURCE_PASSWORD: ${SQL_PASSWORD}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      DEMO_ENABLED: ${DEMO_ENABLED:-false}
+      DEMO_PASSWORD: ${DEMO_PASSWORD}
+    healthcheck:
+      test: [CMD-SHELL, 'curl -fsS http://localhost:8080/actuator/health > /dev/null']
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+  web:
+    build: ./frontend
+    depends_on:
+      api: {condition: service_healthy}
+    ports:
+      - '127.0.0.1:${WEB_PORT:-8080}:80'
+  tests:
+    image: python:3.12-alpine
+    profiles: [test]
+    depends_on:
+      api: {condition: service_healthy}
+    environment:
+      API_URL: http://api:8080/api
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+    volumes:
+      - ./tests:/tests:ro
+    working_dir: /tests
+    command: [python, -m, unittest, -v, test_acceptance]
+volumes:
+  sql-data:

@@ -1,0 +1,78 @@
+CREATE TABLE structures (
+ id BIGINT IDENTITY PRIMARY KEY,
+ name NVARCHAR(150) NOT NULL,
+ type VARCHAR(20) NOT NULL CHECK (type IN ('ETABLISSEMENT','ASSOCIATION')),
+ region NVARCHAR(100) NOT NULL,
+ address NVARCHAR(300) NOT NULL,
+ validated BIT NOT NULL DEFAULT 0
+);
+CREATE TABLE users (
+ id BIGINT IDENTITY PRIMARY KEY,
+ name NVARCHAR(150) NOT NULL,
+ email VARCHAR(254) NOT NULL UNIQUE,
+ password_hash VARCHAR(100) NOT NULL,
+ role VARCHAR(20) NOT NULL CHECK (role IN ('DONATEUR','BENEFICIAIRE','ADMIN')),
+ structure_id BIGINT REFERENCES structures(id),
+ phone NVARCHAR(30) NOT NULL DEFAULT '',
+ active BIT NOT NULL DEFAULT 1,
+ CHECK ((role='BENEFICIAIRE' AND structure_id IS NOT NULL) OR (role<>'BENEFICIAIRE' AND structure_id IS NULL))
+);
+CREATE TABLE sessions (
+ token_hash VARCHAR(64) PRIMARY KEY,
+ user_id BIGINT NOT NULL REFERENCES users(id),
+ expires_at DATETIME2 NOT NULL
+);
+CREATE TABLE categories (id BIGINT IDENTITY PRIMARY KEY, label NVARCHAR(100) NOT NULL UNIQUE);
+CREATE TABLE needs (
+ id BIGINT IDENTITY PRIMARY KEY,
+ structure_id BIGINT NOT NULL REFERENCES structures(id),
+ category_id BIGINT NOT NULL REFERENCES categories(id),
+ material NVARCHAR(150) NOT NULL,
+ description NVARCHAR(2000) NOT NULL,
+ requested INT NOT NULL CHECK (requested BETWEEN 1 AND 1000000),
+ created_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+);
+CREATE TABLE donations (
+ id BIGINT IDENTITY PRIMARY KEY,
+ need_id BIGINT NOT NULL REFERENCES needs(id),
+ donor_id BIGINT NOT NULL REFERENCES users(id),
+ proposed INT NOT NULL CHECK (proposed BETWEEN 1 AND 1000000),
+ accepted INT NULL,
+ status VARCHAR(20) NOT NULL DEFAULT 'PROPOSE' CHECK (status IN ('PROPOSE','ACCEPTE','EN_COLLECTE','DISTRIBUE')),
+ created_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+ CHECK ((status='PROPOSE' AND accepted IS NULL) OR (status<>'PROPOSE' AND accepted BETWEEN 1 AND proposed))
+);
+CREATE INDEX ix_donations_need ON donations(need_id);
+CREATE TABLE receipts (
+ id BIGINT IDENTITY PRIMARY KEY,
+ donation_id BIGINT NOT NULL UNIQUE REFERENCES donations(id),
+ quantity INT NOT NULL CHECK (quantity>0),
+ author_id BIGINT NOT NULL REFERENCES users(id),
+ created_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+);
+CREATE TABLE donation_events (
+ id BIGINT IDENTITY PRIMARY KEY,
+ donation_id BIGINT NOT NULL REFERENCES donations(id),
+ old_status VARCHAR(20),
+ new_status VARCHAR(20) NOT NULL,
+ author_id BIGINT NOT NULL REFERENCES users(id),
+ created_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+);
+CREATE TABLE operations (
+ id BIGINT IDENTITY PRIMARY KEY,
+ donation_id BIGINT NOT NULL REFERENCES donations(id),
+ type VARCHAR(20) NOT NULL CHECK (type IN ('COLLECTE','DISTRIBUTION')),
+ location NVARCHAR(300) NOT NULL,
+ scheduled_at DATETIME2 NOT NULL,
+ completed_at DATETIME2,
+ author_id BIGINT NOT NULL REFERENCES users(id),
+ CHECK (completed_at IS NULL OR completed_at>=scheduled_at)
+);
+CREATE TABLE access_events (
+ id BIGINT IDENTITY PRIMARY KEY,
+ author_id BIGINT NOT NULL REFERENCES users(id),
+ target_user_id BIGINT REFERENCES users(id),
+ target_structure_id BIGINT REFERENCES structures(id),
+ action VARCHAR(40) NOT NULL,
+ created_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+);
