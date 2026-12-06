@@ -6,7 +6,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-@Component
+@Component @org.springframework.core.annotation.Order(0)
 public class Bootstrap implements CommandLineRunner {
     final Db db; final PasswordEncoder passwords;
     @Value("${app.admin-email}") String email;

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useId } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BookOpen,
@@ -61,11 +61,16 @@ function Badge({ status }) {
   return <span className={`badge ${status}`}>{labels[status] || status}</span>;
 }
 function Field({ label, children, ...props }) {
+  const id = useId();
   return (
-    <label className="field">
-      <span>{label}</span>
-      {children || <input {...props} />}
-    </label>
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      {children ? (
+        React.cloneElement(children, { id })
+      ) : (
+        <input id={id} {...props} />
+      )}
+    </div>
   );
 }
 function Empty({ children }) {

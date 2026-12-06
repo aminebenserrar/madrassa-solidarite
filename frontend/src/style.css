@@ -824,7 +824,7 @@ td:first-child {
   gap: 8px;
   margin: 16px 0;
 }
-.field > span {
+.field > label {
   font-size: 12px;
   font-weight: 600;
   color: #526e5b;
