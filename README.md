@@ -4,7 +4,9 @@ Prototype fonctionnel du PFA de **Mohamed Amine Bensserrar**, filière 5IIR–DD
 
 **Spring Boot 3.5.14 / Java 17 · React 19 · SQL Server 2022 · Docker Compose.** Interface française sur ordinateur et téléphone.
 
-![Interface du prototype — besoins de Marrakech-Safi](docs/captures/accueil.png)
+![Explorer les besoins — première refonte visuelle](docs/captures/refonte/ordinateur-ouvert.png)
+
+Cette branche **`feature/refonte-ui`** contient la première refonte visuelle. La version initiale reste disponible sur **`feature/prototype`**, sans modification. Voir [les changements, les captures et la recette de la refonte](docs/REFONTE-UI.md).
 
 ## Références et décisions
 
@@ -19,7 +21,7 @@ Les migrations sont gérées par Flyway avec son module SQL Server, conformémen
 Prérequis : Git et Docker Desktop démarré en mode conteneurs Linux, architecture x86-64, environ 6 Go de mémoire disponibles pour Docker (8 Go conseillés pour lancer démonstration et recette simultanément). Java, Maven et Node ne sont pas nécessaires au lancement Docker.
 
 ```powershell
-git clone --branch feature/prototype https://github.com/aminebenserrar/madrassa-solidarite.git
+git clone --branch feature/refonte-ui https://github.com/aminebenserrar/madrassa-solidarite.git
 cd madrassa-solidarite
 ./scripts/init-env.ps1
 docker compose up -d --build --wait
@@ -49,7 +51,7 @@ Six besoins initiaux couvrent cahiers, livres, ordinateurs, mobilier, cartables 
 ## Présenter le scénario des 100 cahiers
 
 1. Comme `ecole@madrassa.local`, ouvrir **Explorer les besoins**, cocher **Ma structure** : **Cahiers 96 pages** demande 100 articles. Pour recommencer un scénario terminé, publier un nouveau besoin de 100 cahiers.
-2. Comme donateur, ouvrir ce besoin et proposer **40**. La proposition apparaît dans **Mes contributions**, sans réserver de quantité.
+2. Comme donateur, ouvrir le lien portant le nom du besoin et proposer **40**. La proposition apparaît dans **Mes dons**, sans réserver de quantité.
 3. Comme administrateur, ouvrir le don dans **Suivi des dons** et accepter **40**. Le besoin reste « En attente », avec 40 réservés.
 4. Dans le don, **Planifier une opération** : sélectionner **Collecte**, saisir lieu et date, enregistrer, puis **Marquer réalisée**. Le don devient « En cours de collecte ». Planifier ensuite la **Distribution** et la marquer réalisée.
 5. Comme école destinataire, ouvrir le don et **Confirmer définitivement** la réception de **40**. Le don devient « Distribué » et le besoin « Partiellement satisfait ».
@@ -88,7 +90,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Deux parcours sont exécutés sur ordinateur et mobile : consultation/filtres/inscription/profil ; inscription d’école, validation, publication, dons 40+60 et réception. Captures : `.local/screenshots/`, rapport : `frontend/playwright-report/`. Les rapports et traces locaux sont ignorés par Git ; une trace peut contenir des données d’authentification.
+Cinq parcours sont exécutés sur ordinateur et mobile (10 tests) : consultation/inscription/profil ; inscription d’école et cycle des dons 40+60 ; filtres et position du tableau ; cinq entrées du menu et reprise après connexion ; erreur de chargement et récupération. Les captures de la refonte sont dans `docs/captures/refonte/`, celles du cycle des dons dans `.local/screenshots/`, le rapport local dans `frontend/playwright-report/`. Les traces locales sont ignorées par Git ; une trace peut contenir des données d’authentification.
 
 ### Compilation et développement
 
@@ -143,4 +145,4 @@ Le rapport académique final, les diapositives de soutenance et la validation fo
 
 ## GitHub
 
-Dépôt privé : https://github.com/aminebenserrar/madrassa-solidarite · branche **`feature/prototype`**. Un dépôt local isolé a été créé dans `madrasati` : le dépôt parent qui pointait vers un autre projet n’a pas été modifié. Chaque étape est commitée et poussée sans force push, avec vérification du SHA distant.
+Dépôt privé : https://github.com/aminebenserrar/madrassa-solidarite · refonte **`feature/refonte-ui`**, version initiale **`feature/prototype`**. Un dépôt local isolé a été créé dans `madrasati` : le dépôt parent qui pointait vers un autre projet n’a pas été modifié. Chaque étape est commitée et poussée sans force push, avec vérification du SHA distant.
