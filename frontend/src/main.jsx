@@ -1,6 +1,11 @@
 import React, { useEffect, useRef, useState, useId } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  House,
+  Gift,
+  School,
+  Heart,
+  Menu,
   BookOpen,
   LayoutDashboard,
   HeartHandshake,
@@ -23,6 +28,8 @@ import {
 } from "lucide-react";
 import { api, hasToken, setToken } from "./api";
 import "./style.css";
+import "./refonte.css";
+import NeedsExplorer from "./NeedsExplorer";
 
 const labels = {
   PROPOSE: "Proposé",
@@ -147,6 +154,9 @@ function App() {
   const [user, setUser] = useState(null),
     [page, setPage] = useState("needs"),
     [modal, setModal] = useState(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [schoolScope, setSchoolScope] = useState(null);
+  const returnAfterLogin = useRef(null);
   const [needs, setNeeds] = useState([]),
     [categories, setCategories] = useState([]),
     [regionList, setRegionList] = useState([]),
@@ -195,13 +205,8 @@ function App() {
     let active = true;
     setLoading(true);
     setError("");
-    const query = new URLSearchParams(
-      Object.entries(filters).filter(
-        ([k, v]) => v && (k !== "mine" || user?.role === "BENEFICIAIRE"),
-      ),
-    );
     Promise.all([
-      api("/needs?" + query),
+      api("/needs"),
       api("/categories"),
       api("/regions"),
       user ? api("/donations") : [],
@@ -225,8 +230,15 @@ function App() {
     return () => {
       active = false;
     };
-  }, [user, filters, version]);
+  }, [user, version]);
   const navigate = (p) => {
+    setMenuOpen(false);
+    if (p === "donations" && !user) {
+      returnAfterLogin.current = { page: "donations" };
+      setModal({ type: "login" });
+      return;
+    }
+    setSchoolScope(null);
     setPage(p);
     setSearch("");
     setError("");
@@ -253,51 +265,68 @@ function App() {
     setModal(null);
   };
   const titles = {
-    needs: "Les besoins des écoles",
+    needs: "Besoins des écoles",
+    home: "Accueil",
+    give: "Faire un don",
+    schools: "Écoles",
     dashboard: "Vue d’ensemble",
-    donations:
-      user?.role === "DONATEUR" ? "Mes contributions" : "Suivi des dons",
+    donations: user?.role === "DONATEUR" ? "Mes dons" : "Suivi des dons",
     users: "Structures & accès",
     profile: "Mon profil",
+    tracking: "Suivi des dons",
   };
-  const filtered = needs.filter((n) =>
-    (n.material + " " + n.structure_name)
-      .toLowerCase()
-      .includes(search.toLowerCase()),
-  );
+  const schools = [
+    ...new Map(
+      needs.map((n) => [
+        n.structure_id,
+        { id: n.structure_id, name: n.structure_name, region: n.region },
+      ]),
+    ).values(),
+  ];
+  const openNeed = (n) => setModal({ type: "needDetail", data: n });
   const stats = dashboard?.totals;
   return (
     <div className="shell">
-      <aside className="sidebar">
+      <aside className={`sidebar ${menuOpen ? "menu-open" : ""}`}>
         <a
           className="brand"
           href="#"
           onClick={(e) => {
             e.preventDefault();
-            navigate("needs");
+            navigate("home");
           }}
         >
-          <span className="brand-mark">
-            <BookOpen size={24} />
-          </span>
-          <span>
-            Madrassa<span className="brand-sub">Solidarité</span>
-          </span>
+          <BookOpen size={43} strokeWidth={1.4} />
+          <span>MadrassaSolidarité</span>
         </a>
-        <div className="nav-caption">ESPACE SOLIDAIRE</div>
-        <nav aria-label="Navigation principale">
+        <button
+          className="mobile-menu-toggle"
+          aria-label={menuOpen ? "Fermer le menu" : "Ouvrir le menu"}
+          aria-expanded={menuOpen}
+          aria-controls="main-navigation"
+          onClick={() => setMenuOpen(!menuOpen)}
+        >
+          {menuOpen ? <X /> : <Menu />}
+        </button>
+        <nav
+          id="main-navigation"
+          aria-label="Navigation principale"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setMenuOpen(false);
+          }}
+        >
           {[
-            ["needs", BookOpen, "Explorer les besoins"],
+            ["home", House, "Accueil"],
+            ["needs", Search, "Explorer les besoins"],
+            ["give", Gift, "Faire un don"],
+            ["schools", School, "Écoles"],
+            ["donations", Heart, "Mes dons"],
             ...(user
               ? [
                   ["dashboard", LayoutDashboard, "Tableau de bord"],
-                  [
-                    "donations",
-                    HeartHandshake,
-                    user.role === "DONATEUR"
-                      ? "Mes contributions"
-                      : "Suivi des dons",
-                  ],
+                  ...(user.role !== "DONATEUR"
+                    ? [["tracking", Truck, "Suivi des dons"]]
+                    : []),
                 ]
               : []),
             ...(user?.role === "ADMIN"
@@ -308,6 +337,7 @@ function App() {
             <button
               key={id}
               className={page === id ? "nav-item active" : "nav-item"}
+              aria-current={page === id ? "page" : undefined}
               onClick={() => navigate(id)}
             >
               <Icon size={19} />
@@ -316,24 +346,18 @@ function App() {
             </button>
           ))}
         </nav>
-        <div className="sidebar-bottom">
-          <div className="mission">
-            <GraduationCap />
-            <h3>Un don, un avenir.</h3>
-            <p>Ensemble, donnons à chaque élève les moyens d’apprendre.</p>
-            <span>
-              Pour les écoles du Maroc <HeartHandshake size={14} />
-            </span>
-          </div>
-          <p className="prototype">PFA · Prototype de démonstration</p>
-        </div>
       </aside>
       <div className="main-area">
         <header className="topbar">
-          <span>La solidarité au service de l’éducation</span>
           {user ? (
             <div className="account">
-              <div className="avatar">{user.name.slice(0, 1)}</div>
+              <button
+                className="avatar"
+                aria-label="Mon compte"
+                onClick={() => navigate("profile")}
+              >
+                {user.name.slice(0, 1)}
+              </button>
               <div>
                 <b>{user.name}</b>
                 <small>{labels[user.role]}</small>
@@ -349,15 +373,20 @@ function App() {
             </div>
           ) : (
             <button
-              className="secondary"
-              onClick={() => setModal({ type: "login" })}
+              className="login-link"
+              onClick={() => {
+                returnAfterLogin.current = null;
+                setModal({ type: "login" });
+              }}
             >
-              Se connecter <ArrowUpRight size={16} />
+              Se connecter
             </button>
           )}
         </header>
-        <main>
-          <div className="breadcrumb">
+        <main
+          className={["needs", "give"].includes(page) ? "explorer-main" : ""}
+        >
+          <div className="breadcrumb" hidden={["needs", "give"].includes(page)}>
             MadrassaSolidarité <ChevronRight size={13} /> {titles[page]}
           </div>
           {notice && (
@@ -415,7 +444,7 @@ function App() {
                   Publier un besoin
                 </button>
               )}
-              {!user && (
+              {!user && page === "home" && (
                 <button
                   className="primary"
                   onClick={() => setModal({ type: "register" })}
@@ -430,8 +459,9 @@ function App() {
               Chargement des données…
             </p>
           )}
-          {page === "needs" && (
+          {page === "home" && (
             <>
+              {" "}
               <section className="hero">
                 <div>
                   <span className="hero-tag">
@@ -475,122 +505,78 @@ function App() {
                   <span className="spark spark-two">✧</span>
                 </div>
               </section>
-              <section className="filter-bar" aria-label="Filtres des besoins">
-                <label className="search-box">
-                  <Search size={18} />
-                  <input
-                    aria-label="Rechercher un matériel ou une école"
-                    placeholder="Rechercher un matériel, une école…"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </label>
-                <select
-                  aria-label="Filtrer par catégorie"
-                  value={filters.categoryId}
-                  onChange={(e) =>
-                    setFilters({ ...filters, categoryId: e.target.value })
-                  }
-                >
-                  <option value="">Toutes les catégories</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Filtrer par région"
-                  value={filters.region}
-                  onChange={(e) =>
-                    setFilters({ ...filters, region: e.target.value })
-                  }
-                >
-                  <option value="">Toutes les régions</option>
-                  {regionList.map((r) => (
-                    <option key={r}>{r}</option>
-                  ))}
-                </select>
-              </section>
-              <div className="list-toolbar">
-                <div className="tabs" aria-label="Statut des besoins">
-                  {[
-                    ["", "Tous"],
-                    ["EN_ATTENTE", "En attente"],
-                    ["PARTIELLEMENT_SATISFAIT", "Partiellement satisfaits"],
-                    ["SATISFAIT", "Satisfaits"],
-                  ].map(([id, label]) => (
-                    <button
-                      key={id}
-                      className={filters.status === id ? "selected" : ""}
-                      onClick={() => setFilters({ ...filters, status: id })}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                {user?.role === "BENEFICIAIRE" ? (
-                  <label className="checkbox">
-                    <input
-                      type="checkbox"
-                      checked={filters.mine}
-                      onChange={(e) =>
-                        setFilters({ ...filters, mine: e.target.checked })
-                      }
-                    />
-                    Ma structure
-                  </label>
-                ) : (
-                  <span className="muted">
-                    {filtered.length} besoin{filtered.length > 1 ? "s" : ""}
-                  </span>
-                )}
+              <div className="home-actions">
+                <button className="primary" onClick={() => navigate("needs")}>
+                  Explorer les besoins <Search size={18} />
+                </button>
+                <button className="secondary" onClick={() => navigate("give")}>
+                  Faire un don <Gift size={18} />
+                </button>
               </div>
-              <div className="needs-grid">
-                {filtered.map((n) => (
-                  <article className="need-card" key={n.id}>
-                    <div className="card-top">
-                      <span className="category-icon">
-                        <BookOpen size={23} />
-                      </span>
-                      <Badge status={n.status} />
-                    </div>
-                    <p className="category-label">{n.category}</p>
-                    <h3>{n.material}</h3>
-                    <p className="school">{n.structure_name}</p>
-                    <p className="location">
-                      <MapPin size={14} />
-                      {n.region}
-                    </p>
-                    <div className="progress-label">
-                      <span>
-                        <b>{fmt(n.received)}</b> / {fmt(n.requested)} reçus
-                      </span>
-                      <b>{Math.round((n.received / n.requested) * 100)} %</b>
-                    </div>
-                    <progress max={n.requested} value={n.received} />
-                    <div className="card-meta">
-                      <span>{fmt(n.available)} à réserver</span>
-                      <span>{fmt(n.reserved)} en chemin</span>
-                    </div>
-                    <button
-                      className="card-cta"
-                      onClick={() => setModal({ type: "needDetail", data: n })}
-                    >
-                      {user?.role === "DONATEUR" && n.available > 0
-                        ? "Contribuer à ce besoin"
-                        : "Voir le besoin"}
-                      <ArrowUpRight size={17} />
-                    </button>
-                  </article>
-                ))}
-              </div>
-              {!loading && !filtered.length && (
-                <Empty>
-                  Essayez d’autres filtres ou publiez le premier besoin.
-                </Empty>
-              )}
             </>
+          )}
+          {["needs", "give"].includes(page) && (
+            <>
+              {page === "give" && (
+                <p className="give-intro">
+                  Sélectionnez le besoin auquel vous souhaitez contribuer, puis
+                  indiquez la quantité de matériel proposée.
+                </p>
+              )}
+              <NeedsExplorer
+                key={page}
+                needs={needs}
+                categories={categories}
+                filters={filters}
+                setFilters={setFilters}
+                search={search}
+                setSearch={setSearch}
+                openNeed={openNeed}
+                loading={loading}
+                error={error}
+                school={schoolScope}
+                clearSchool={() => setSchoolScope(null)}
+                user={user}
+              />
+            </>
+          )}
+          {page === "schools" && (
+            <section
+              className="schools-list"
+              aria-label="Établissements ayant des besoins"
+            >
+              {schools.map((s) => (
+                <article className="school-card" key={s.id}>
+                  <School aria-hidden="true" />
+                  <div>
+                    <h2>{s.name}</h2>
+                    <p>
+                      {s.region} ·{" "}
+                      {needs.filter((n) => n.structure_id === s.id).length}{" "}
+                      besoin(s)
+                    </p>
+                  </div>
+                  <button
+                    className="secondary"
+                    onClick={() => {
+                      navigate("needs");
+                      setFilters({
+                        categoryId: "",
+                        region: "",
+                        status: "",
+                        mine: false,
+                      });
+                      setSchoolScope(s);
+                    }}
+                  >
+                    Consulter les besoins <ChevronRight size={17} />
+                  </button>
+                </article>
+              ))}
+              {!loading && !schools.length && (
+                <Empty>Aucun établissement n’a encore publié de besoin.</Empty>
+              )}
+            </section>
           )}
           {page === "dashboard" && stats && (
             <>
@@ -647,7 +633,7 @@ function App() {
               </div>
             </>
           )}
-          {page === "donations" && (
+          {["donations", "tracking"].includes(page) && (
             <section className="panel">
               <div className="section-title">
                 <h2>{donations.length} contribution(s)</h2>
@@ -913,7 +899,11 @@ function App() {
                   setToken(r.token);
                   setUser(r.user);
                   setModal(null);
-                  navigate("dashboard");
+                  const destination = returnAfterLogin.current;
+                  returnAfterLogin.current = null;
+                  setPage(destination?.page || "dashboard");
+                  if (destination?.need)
+                    setModal({ type: "needDetail", data: destination.need });
                 }}
                 submit="Se connecter"
               >
@@ -1056,7 +1046,10 @@ function App() {
                 !user && (
                   <button
                     className="primary"
-                    onClick={() => setModal({ type: "login" })}
+                    onClick={() => {
+                      returnAfterLogin.current = { page, need: modal.data };
+                      setModal({ type: "login" });
+                    }}
                   >
                     Se connecter pour contribuer <HeartHandshake size={18} />
                   </button>
