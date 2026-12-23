@@ -30,7 +30,7 @@ public class DemoData implements CommandLineRunner {
         need(association,"Équipement pédagogique","Kits de géométrie",30,"Règles, équerres, compas et rapporteurs pour les ateliers de soutien scolaire.");
     }
     private long structure(String name,String type,String region,String address,boolean validated,String email,String hash) {
-        long id=db.insert("structures","name,type,region,address,validated",name,type,region,address,validated);
+        long id=db.insert("structures","name,type,region,address,validated,validation_status",name,type,region,address,validated,validated?"VALIDEE":"EN_ATTENTE");
         db.insert("users","name,email,password_hash,role,structure_id",name,email,hash,"BENEFICIAIRE",id); return id;
     }
     private void need(long structure,String category,String material,int requested,String description) {

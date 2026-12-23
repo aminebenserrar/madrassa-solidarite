@@ -28,6 +28,8 @@
 }
 .sidebar nav {
   padding-top: 18px;
+  min-height: 0;
+  overflow-y: auto;
 }
 .nav-item {
   font-size: 19px;
@@ -38,6 +40,7 @@
   color: #101c30;
 }
 .nav-item svg {
+  flex-shrink: 0;
   width: 27px;
   height: 27px;
   stroke-width: 1.6;
@@ -619,7 +622,8 @@ textarea {
     width: 100%;
     margin: 12px 0 0;
     padding-top: 10px;
-    overflow: visible;
+    max-height: 70dvh;
+    overflow-y: auto;
   }
   .sidebar.menu-open nav {
     display: block;

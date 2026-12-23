@@ -205,16 +205,7 @@ export default function NeedsExplorer({
               : `${rows.length} besoin${rows.length > 1 ? "s" : ""}`}
         </span>
       </div>
-      {user?.role === "BENEFICIAIRE" && (
-        <label className="mine-filter">
-          <input
-            type="checkbox"
-            checked={filters.mine}
-            onChange={(e) => setFilters({ ...filters, mine: e.target.checked })}
-          />
-          Ma structure
-        </label>
-      )}
+
       <div className="needs-table-shell" data-testid="needs-table">
         <table className="needs-table">
           <thead>
@@ -258,6 +249,7 @@ export default function NeedsExplorer({
                     <span className={`need-status ${n.status}`}>
                       <span aria-hidden="true" />
                       {statuses[n.status]}
+                      {n.publication_state === "ARCHIVE" && " · Archivé"}
                     </span>
                   </td>
                   <td>
@@ -266,6 +258,10 @@ export default function NeedsExplorer({
                         {n.received.toLocaleString("fr-FR")} /{" "}
                         {n.requested.toLocaleString("fr-FR")} reçus
                       </span>
+                      <small>
+                        {n.requested} demandés · {n.reserved} réservés ·{" "}
+                        {n.available} disponibles
+                      </small>
                       <progress
                         aria-label={`Réception de ${n.material}`}
                         max={n.requested}

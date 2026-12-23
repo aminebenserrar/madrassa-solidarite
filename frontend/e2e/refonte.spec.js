@@ -8,7 +8,7 @@ const env = Object.fromEntries(
     .filter((l) => l.includes("=") && !l.startsWith("#"))
     .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]),
 );
-const captures = resolve("../docs/captures/refonte");
+const captures = resolve("../.local/screenshots/refonte");
 mkdirSync(captures, { recursive: true });
 async function nav(page, name) {
   const toggle = page.getByRole("button", {
@@ -23,6 +23,7 @@ async function nav(page, name) {
 }
 async function ready(page) {
   await page.goto("/");
+  await nav(page, "Explorer les besoins");
   await expect(page.getByTestId("need-row").first()).toBeVisible();
 }
 const filterButton = (page) => page.getByRole("button", { name: /^Filtres/ });
@@ -135,14 +136,17 @@ test("Filtres réels, combinaison, réinitialisation et panneau superposé", asy
   ).toBeTruthy();
 });
 
-test("Les cinq entrées, écoles et connexion vers Mes dons", async ({
+test("Navigation publique, invitation à donner et reprise après connexion", async ({
   page,
   request,
 }) => {
   const needs = await (await request.get("/api/needs")).json();
   const example =
     needs.find((n) => n.material === "Cahiers 96 pages") || needs[0];
-  await ready(page);
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Accueil", exact: true }),
+  ).toBeVisible();
   const menu = page.getByRole("button", {
     name: "Ouvrir le menu",
     exact: true,
@@ -151,46 +155,48 @@ test("Les cinq entrées, écoles et connexion vers Mes dons", async ({
   await expect(page.getByRole("navigation").getByRole("button")).toHaveText([
     "Accueil",
     "Explorer les besoins",
+    "Écoles et associations",
     "Faire un don",
-    "Écoles",
-    "Mes dons",
+    "Connexion et inscription",
   ]);
-  await nav(page, "Accueil");
-  await expect(
-    page.getByRole("heading", { name: "Accueil", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: /Leur prochaine réussite/ }),
-  ).toBeVisible();
-  await nav(page, "Explorer les besoins");
-  await expect(
-    page.getByRole("heading", { name: "Besoins des écoles", exact: true }),
-  ).toBeVisible();
+  // Close a mobile menu that was opened only for the menu assertion.
+  const close = page.getByRole("button", {
+    name: "Fermer le menu",
+    exact: true,
+  });
+  if (await close.isVisible()) await close.click();
   await nav(page, "Faire un don");
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(page.getByLabel("Quantité proposée")).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: example.material, exact: true }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("region", { name: "Connexion pour donner" })
+    .getByRole("button", { name: "Se connecter", exact: true })
+    .click();
+  let dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Adresse e-mail").fill("donateur@madrassa.local");
+  await dialog
+    .getByLabel("Mot de passe", { exact: true })
+    .fill(env.DEMO_PASSWORD);
+  await dialog
+    .getByRole("button", { name: "Se connecter", exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Faire un don", exact: true }),
   ).toBeVisible();
-  await page.getByRole("link", { name: example.material, exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText(example.structure_name);
-  await page
-    .getByRole("button", { name: "Se connecter pour contribuer" })
-    .click();
-  await page
-    .getByRole("dialog")
-    .getByLabel("Adresse e-mail")
-    .fill("donateur@madrassa.local");
-  await page
-    .getByRole("dialog")
-    .getByLabel("Mot de passe", { exact: true })
-    .fill(env.DEMO_PASSWORD);
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Se connecter", exact: true })
-    .click();
-  await expect(page.getByLabel("Quantité proposée")).toBeVisible();
-  await page.getByRole("button", { name: "Fermer", exact: true }).click();
+  await expect(page.getByTestId("need-row")).toHaveCount(
+    needs.filter((n) => n.available > 0 && n.publication_state === "PUBLIE")
+      .length,
+  );
+  await nav(page, "Mes dons");
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Mes dons", exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Se déconnecter" }).click();
-  await nav(page, "Écoles");
+  await nav(page, "Écoles et associations");
   await page
     .getByRole("article")
     .filter({
@@ -204,27 +210,12 @@ test("Les cinq entrées, écoles et connexion vers Mes dons", async ({
   await expect(page.getByTestId("need-row")).toHaveCount(
     needs.filter((n) => n.structure_id === example.structure_id).length,
   );
-  await nav(page, "Mes dons");
-  await page
-    .getByRole("dialog")
-    .getByLabel("Adresse e-mail")
-    .fill("donateur@madrassa.local");
-  await page
-    .getByRole("dialog")
-    .getByLabel("Mot de passe", { exact: true })
-    .fill(env.DEMO_PASSWORD);
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Se connecter", exact: true })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "Mes dons", exact: true }),
-  ).toBeVisible();
 });
 
 test("Erreur de chargement et récupération", async ({ page }) => {
   await page.route("**/api/needs", (route) => route.abort());
   await page.goto("/");
+  await nav(page, "Explorer les besoins");
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(
     page.getByText(

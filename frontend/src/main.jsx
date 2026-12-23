@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useId } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   House,
@@ -23,7 +23,6 @@ import {
   Truck,
   ChevronRight,
   ShieldCheck,
-  GraduationCap,
   RefreshCw,
 } from "lucide-react";
 import { api, hasToken, setToken } from "./api";
@@ -31,18 +30,75 @@ import "./style.css";
 import "./refonte.css";
 import NeedsExplorer from "./NeedsExplorer";
 
-const labels = {
-  PROPOSE: "Proposé",
-  ACCEPTE: "Accepté",
-  EN_COLLECTE: "En cours de collecte",
-  DISTRIBUE: "Distribué",
-  EN_ATTENTE: "En attente",
-  PARTIELLEMENT_SATISFAIT: "Partiellement satisfait",
-  SATISFAIT: "Satisfait",
-  DONATEUR: "Donateur",
-  BENEFICIAIRE: "Structure bénéficiaire",
-  ADMIN: "Administration",
+import { labels, Badge, Field, Empty, Form, Modal } from "./UI";
+import {
+  DonationWizard,
+  NeedEditor,
+  StructureSpace,
+  StructuresAdmin,
+  RoleDashboard,
+} from "./business";
+const navigation = {
+  PUBLIC: [
+    ["home", House, "Accueil"],
+    ["needs", Search, "Explorer les besoins"],
+    ["schools", School, "Écoles et associations"],
+    ["give", Gift, "Faire un don"],
+    ["login", UserRound, "Connexion et inscription"],
+  ],
+  DONATEUR: [
+    ["dashboard", LayoutDashboard, "Tableau de bord personnel"],
+    ["needs", Search, "Explorer les besoins"],
+    ["give", Gift, "Faire un don"],
+    ["donations", Heart, "Mes dons"],
+    ["profile", UserRound, "Mon profil"],
+  ],
+  BENEFICIAIRE: [
+    ["dashboard", LayoutDashboard, "Tableau de bord"],
+    ["structure", School, "Ma structure"],
+    ["needs", BookOpen, "Mes besoins"],
+    ["publish", Plus, "Publier un besoin"],
+    ["donations", Truck, "Dons reçus et en cours"],
+    ["profile", UserRound, "Mon profil"],
+  ],
+  ADMIN: [
+    ["dashboard", LayoutDashboard, "Tableau de bord administratif"],
+    ["users", Users, "Gestion des utilisateurs"],
+    ["structures", School, "Gestion des structures"],
+    ["needs", BookOpen, "Gestion des besoins"],
+    ["donations", Heart, "Gestion des dons"],
+    ["tracking", Truck, "Collecte et distribution"],
+    ["categories", Package, "Gestion des catégories"],
+    ["history", Clock, "Historique des actions"],
+    ["profile", UserRound, "Mon profil"],
+  ],
 };
+const actionLabels = {
+  PROPOSE: "Proposition envoyée",
+  ACCEPTE: "Proposition acceptée",
+  EN_COLLECTE: "Matériel collecté",
+  DISTRIBUE: "Réception confirmée",
+  REFUSE: "Proposition refusée",
+  ANNULE: "Don annulé",
+  COLLECTE_PLANIFIEE: "Collecte planifiée",
+  DISTRIBUTION_PLANIFIEE: "Distribution planifiée",
+  COLLECTE_REALISEE: "Collecte réalisée",
+  DISTRIBUTION_REALISEE: "Matériel remis",
+  COLLECTE_REPROGRAMMEE: "Collecte reprogrammée",
+  DISTRIBUTION_REPROGRAMMEE: "Distribution reprogrammée",
+  PUBLICATION: "Besoin publié",
+  MODIFICATION: "Besoin modifié",
+  ARCHIVAGE: "Besoin archivé",
+  CREATION: "Catégorie créée",
+  CORRECTION: "Informations corrigées",
+  NOUVELLE_DEMANDE: "Nouvelle demande de validation",
+  REFUS: "Structure refusée",
+  VALIDATION_STRUCTURE: "Structure validée",
+  ACTIVATION: "Compte réactivé",
+  DESACTIVATION: "Compte désactivé",
+};
+const canVisit = (p, u) =>
+  navigation[u?.role || "PUBLIC"].some(([id]) => id === p);
 const regions = [
   "Tanger-Tétouan-Al Hoceïma",
   "Oriental",
@@ -64,102 +120,20 @@ const date = (value) =>
         /[zZ]|[+-]\d{2}:\d{2}$/.test(value) ? value : value + "Z",
       ).toLocaleString("fr-FR")
     : "À venir";
-function Badge({ status }) {
-  return <span className={`badge ${status}`}>{labels[status] || status}</span>;
-}
-function Field({ label, children, ...props }) {
-  const id = useId();
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      {children ? (
-        React.cloneElement(children, { id })
-      ) : (
-        <input id={id} {...props} />
-      )}
-    </div>
-  );
-}
-function Empty({ children }) {
-  return (
-    <div className="empty">
-      <Package size={32} />
-      <h3>Aucun élément pour le moment</h3>
-      <p>{children}</p>
-    </div>
-  );
-}
-function Form({
-  action,
-  done,
-  children,
-  submit = "Enregistrer",
-  className = "",
-}) {
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
-  return (
-    <form
-      className={className}
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (busy) return;
-        const values = Object.fromEntries(new FormData(e.currentTarget));
-        setBusy(true);
-        setError("");
-        try {
-          const result = await action(values);
-          await done?.(result);
-        } catch (err) {
-          setError(err.message);
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <fieldset disabled={busy}>
-        {children}
-        {error && (
-          <p className="alert error" role="alert">
-            {error}
-          </p>
-        )}
-        <button className="primary" type="submit">
-          {busy ? "En cours…" : submit}
-          <ChevronRight size={16} />
-        </button>
-      </fieldset>
-    </form>
-  );
-}
-function Modal({ title, close, children }) {
-  const ref = useRef();
-  useEffect(() => {
-    ref.current.showModal();
-  }, []);
-  return (
-    <dialog ref={ref} onCancel={close} aria-labelledby="modal-title">
-      <div className="modal-head">
-        <h2 id="modal-title">{title}</h2>
-        <button className="icon-button" aria-label="Fermer" onClick={close}>
-          <X />
-        </button>
-      </div>
-      {children}
-    </dialog>
-  );
-}
-
 function App() {
   const [user, setUser] = useState(null),
-    [page, setPage] = useState("needs"),
+    [page, setPage] = useState("home"),
     [modal, setModal] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [publicStructures, setPublicStructures] = useState([]);
+  const [donationFilter, setDonationFilter] = useState("");
+  const [needScope, setNeedScope] = useState(null);
+  const [adminSearch, setAdminSearch] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [schoolScope, setSchoolScope] = useState(null);
   const returnAfterLogin = useRef(null);
   const [needs, setNeeds] = useState([]),
     [categories, setCategories] = useState([]),
-    [regionList, setRegionList] = useState([]),
     [donations, setDonations] = useState([]),
     [users, setUsers] = useState([]),
     [dashboard, setDashboard] = useState(null),
@@ -181,19 +155,63 @@ function App() {
     setNotice(message);
     reload();
   };
+  const resetPrivate = () => {
+    setAdminSearch("");
+    setDonations([]);
+    setDashboard(null);
+    setUsers([]);
+    setAudit([]);
+    setNeeds([]);
+    setFilters({ categoryId: "", region: "", status: "", mine: false });
+    setSearch("");
+    setSchoolScope(null);
+    setNeedScope(null);
+    setAdminSearch("");
+    setDonationFilter("");
+    setModal(null);
+    setNotice("");
+    returnAfterLogin.current = null;
+    setMenuOpen(false);
+  };
   useEffect(() => {
-    if (hasToken())
-      api("/me")
-        .then(setUser)
-        .catch((e) => setError(e.message));
+    let active = true;
+    const restore = async () => {
+      try {
+        const u = hasToken() ? await api("/me") : null;
+        if (active) {
+          setUser(u);
+          const requested = location.hash.slice(1);
+          setPage(
+            canVisit(requested, u) && !["login", "publish"].includes(requested)
+              ? requested
+              : u
+                ? "dashboard"
+                : "home",
+          );
+        }
+      } catch (e) {
+        if (active) {
+          setToken(null);
+          setError(e.message);
+        }
+      } finally {
+        if (active) setAuthReady(true);
+      }
+    };
+    restore();
     const expired = () => {
+      setToken(null);
       setUser(null);
-      setPage("needs");
-      setModal(null);
+      resetPrivate();
+      setPage("home");
+      history.replaceState(null, "", "#home");
       setError("Votre session a expiré. Veuillez vous reconnecter.");
     };
     window.addEventListener("session-expired", expired);
-    return () => window.removeEventListener("session-expired", expired);
+    return () => {
+      active = false;
+      window.removeEventListener("session-expired", expired);
+    };
   }, []);
   useEffect(() => {
     if (notice) {
@@ -202,23 +220,36 @@ function App() {
     }
   }, [notice]);
   useEffect(() => {
+    if (!authReady) return;
     let active = true;
     setLoading(true);
     setError("");
     Promise.all([
-      api("/needs"),
+      api(
+        user?.role === "BENEFICIAIRE"
+          ? "/needs?mine=true"
+          : user?.role === "ADMIN"
+            ? "/needs?all=true"
+            : "/needs",
+      ),
       api("/categories"),
       api("/regions"),
       user ? api("/donations") : [],
       user ? api("/dashboard") : null,
       user?.role === "ADMIN" ? api("/admin/users") : [],
       user?.role === "ADMIN" ? api("/admin/access-history") : [],
+      api("/structures"),
+      user ? api("/me") : null,
     ])
-      .then(([n, c, r, d, s, u, a]) => {
+      .then(([n, c, r, d, s, u, a, structures, me]) => {
         if (active) {
+          setPublicStructures(structures);
+          if (me)
+            setUser((current) =>
+              JSON.stringify(current) === JSON.stringify(me) ? current : me,
+            );
           setNeeds(n);
           setCategories(c);
-          setRegionList(r);
           setDonations(d);
           setDashboard(s);
           setUsers(u);
@@ -230,18 +261,30 @@ function App() {
     return () => {
       active = false;
     };
-  }, [user, version]);
+  }, [user, version, authReady]);
   const navigate = (p) => {
     setMenuOpen(false);
-    if (p === "donations" && !user) {
-      returnAfterLogin.current = { page: "donations" };
+    if (!canVisit(p, user)) {
+      setError("Cette page n’est pas accessible avec votre rôle.");
+      return;
+    }
+    if (p === "login") {
+      returnAfterLogin.current = null;
       setModal({ type: "login" });
       return;
     }
+    if (p === "publish") {
+      if (user?.validated) setModal({ type: "need" });
+      return;
+    }
+    history.replaceState(null, "", `#${p}`);
+    setFilters({ categoryId: "", region: "", status: "", mine: false });
+    setNeedScope(null);
+    setAdminSearch("");
+    setDonationFilter("");
     setSchoolScope(null);
     setPage(p);
     setSearch("");
-    setError("");
   };
   const openDonation = async (id) => {
     try {
@@ -261,30 +304,50 @@ function App() {
     } catch {}
     setToken(null);
     setUser(null);
-    navigate("needs");
-    setModal(null);
+    resetPrivate();
+    setPage("home");
+    history.replaceState(null, "", "#home");
   };
-  const titles = {
-    needs: "Besoins des écoles",
-    home: "Accueil",
-    give: "Faire un don",
-    schools: "Écoles",
-    dashboard: "Vue d’ensemble",
-    donations: user?.role === "DONATEUR" ? "Mes dons" : "Suivi des dons",
-    users: "Structures & accès",
-    profile: "Mon profil",
-    tracking: "Suivi des dons",
+  const titles = Object.fromEntries(
+    navigation[user?.role || "PUBLIC"].map(([id, icon, label]) => [id, label]),
+  );
+  if (!user || user.role === "DONATEUR") titles.needs = "Besoins des écoles";
+  const schools = publicStructures;
+  const openNeed = async (n) => {
+    try {
+      const data = await api("/needs/" + n.id);
+      setModal({ type: "needDetail", data });
+    } catch (e) {
+      setError(e.message);
+    }
   };
-  const schools = [
-    ...new Map(
-      needs.map((n) => [
-        n.structure_id,
-        { id: n.structure_id, name: n.structure_name, region: n.region },
-      ]),
-    ).values(),
-  ];
-  const openNeed = (n) => setModal({ type: "needDetail", data: n });
-  const stats = dashboard?.totals;
+  useEffect(() => {
+    const changed = () => {
+      if (authReady) {
+        const p = location.hash.slice(1);
+        if (canVisit(p, user)) navigate(p);
+        else {
+          setPage(user ? "dashboard" : "home");
+          setModal(null);
+        }
+      }
+    };
+    window.addEventListener("hashchange", changed);
+    return () => window.removeEventListener("hashchange", changed);
+  }, [user, authReady]);
+  if (!authReady)
+    return (
+      <p className="loading" role="status">
+        Restauration de la session…
+      </p>
+    );
+  const visibleDonations = donations.filter(
+    (d) =>
+      (!donationFilter || d.status === donationFilter) &&
+      (!needScope || d.need_id === needScope.id) &&
+      (page !== "tracking" || ["ACCEPTE", "EN_COLLECTE"].includes(d.status)),
+  );
+
   return (
     <div className="shell">
       <aside className={`sidebar ${menuOpen ? "menu-open" : ""}`}>
@@ -293,7 +356,7 @@ function App() {
           href="#"
           onClick={(e) => {
             e.preventDefault();
-            navigate("home");
+            navigate(user ? "dashboard" : "home");
           }}
         >
           <BookOpen size={43} strokeWidth={1.4} />
@@ -315,29 +378,12 @@ function App() {
             if (e.key === "Escape") setMenuOpen(false);
           }}
         >
-          {[
-            ["home", House, "Accueil"],
-            ["needs", Search, "Explorer les besoins"],
-            ["give", Gift, "Faire un don"],
-            ["schools", School, "Écoles"],
-            ["donations", Heart, "Mes dons"],
-            ...(user
-              ? [
-                  ["dashboard", LayoutDashboard, "Tableau de bord"],
-                  ...(user.role !== "DONATEUR"
-                    ? [["tracking", Truck, "Suivi des dons"]]
-                    : []),
-                ]
-              : []),
-            ...(user?.role === "ADMIN"
-              ? [["users", Users, "Structures & accès"]]
-              : []),
-            ...(user ? [["profile", UserRound, "Mon profil"]] : []),
-          ].map(([id, Icon, label]) => (
+          {navigation[user?.role || "PUBLIC"].map(([id, Icon, label]) => (
             <button
               key={id}
               className={page === id ? "nav-item active" : "nav-item"}
               aria-current={page === id ? "page" : undefined}
+              disabled={id === "publish" && !user?.validated}
               onClick={() => navigate(id)}
             >
               <Icon size={19} />
@@ -406,8 +452,9 @@ function App() {
           {user?.role === "BENEFICIAIRE" && !user.validated && (
             <div className="alert warning">
               <Clock size={20} />
-              Votre structure attend sa validation. Vous pourrez publier vos
-              besoins dès son approbation.
+              {user.validation_status === "REFUSEE"
+                ? `Demande refusée : ${user.rejection_reason}. Corrigez les informations dans Ma structure.`
+                : "Votre structure attend sa validation. Vous pourrez publier vos besoins dès son approbation."}
             </div>
           )}
           <div className="page-heading">
@@ -434,16 +481,7 @@ function App() {
               >
                 <RefreshCw size={18} />
               </button>
-              {page === "needs" && user?.role === "BENEFICIAIRE" && (
-                <button
-                  className="primary"
-                  disabled={!user.validated}
-                  onClick={() => setModal({ type: "need" })}
-                >
-                  <Plus size={18} />
-                  Publier un besoin
-                </button>
-              )}
+
               {!user && page === "home" && (
                 <button
                   className="primary"
@@ -515,7 +553,8 @@ function App() {
               </div>
             </>
           )}
-          {["needs", "give"].includes(page) && (
+          {(page === "needs" ||
+            (page === "give" && user?.role === "DONATEUR")) && (
             <>
               {page === "give" && (
                 <p className="give-intro">
@@ -525,7 +564,14 @@ function App() {
               )}
               <NeedsExplorer
                 key={page}
-                needs={needs}
+                needs={
+                  page === "give"
+                    ? needs.filter(
+                        (n) =>
+                          n.publication_state === "PUBLIE" && n.available > 0,
+                      )
+                    : needs
+                }
                 categories={categories}
                 filters={filters}
                 setFilters={setFilters}
@@ -539,6 +585,35 @@ function App() {
                 user={user}
               />
             </>
+          )}
+          {page === "give" && !user && (
+            <section className="panel" aria-label="Connexion pour donner">
+              <p>Pour faire un don, connectez-vous avec un compte donateur.</p>
+              <button
+                className="primary"
+                onClick={() => {
+                  returnAfterLogin.current = { page: "give" };
+                  setModal({ type: "login" });
+                }}
+              >
+                Se connecter
+              </button>{" "}
+              <button
+                className="secondary"
+                onClick={() => {
+                  returnAfterLogin.current = { page: "give" };
+                  setModal({ type: "register" });
+                }}
+              >
+                Créer un compte
+              </button>
+            </section>
+          )}
+          {page === "structure" && user?.role === "BENEFICIAIRE" && (
+            <StructureSpace reload={reload} version={version} />
+          )}
+          {page === "structures" && user?.role === "ADMIN" && (
+            <StructuresAdmin version={version} reload={reload} />
           )}
           {page === "schools" && (
             <section
@@ -578,67 +653,46 @@ function App() {
               )}
             </section>
           )}
-          {page === "dashboard" && stats && (
-            <>
-              <div className="stats-grid">
-                {[
-                  ["Besoins en attente", stats.waiting, Clock],
-                  ["Partiellement satisfaits", stats.partial, Package],
-                  ["Besoins satisfaits", stats.satisfied, Check],
-                  ["Articles reçus", stats.received, HeartHandshake],
-                ].map(([label, value, Icon]) => (
-                  <div className="stat-card" key={label}>
-                    <span>
-                      {label}
-                      <Icon size={20} />
-                    </span>
-                    <strong>{fmt(value)}</strong>
-                    <small>
-                      {label === "Articles reçus"
-                        ? `${fmt(stats.reserved)} articles réservés`
-                        : "Calculé à partir des réceptions"}
-                    </small>
-                  </div>
-                ))}
-              </div>
-              <div className="dashboard-grid">
-                {[
-                  ["category", "Par catégorie"],
-                  ["region", "Par région"],
-                  ["structure_name", "Par établissement ou association"],
-                ].map(([key, title]) => (
-                  <section className="panel" key={key}>
-                    <h2>{title}</h2>
-                    <p className="muted">Articles reçus / articles demandés</p>
-                    {dashboard[key].length ? (
-                      dashboard[key].map((row) => (
-                        <div className="chart-row" key={row.label}>
-                          <div>
-                            <span>{row.label}</span>
-                            <b>
-                              {fmt(row.received)} / {fmt(row.requested)}
-                            </b>
-                          </div>
-                          <progress value={row.received} max={row.requested} />
-                          <small>
-                            {row.needs} besoin(s) · {fmt(row.reserved)} réservés
-                          </small>
-                        </div>
-                      ))
-                    ) : (
-                      <Empty>Aucune réception pour le moment.</Empty>
-                    )}
-                  </section>
-                ))}
-              </div>
-            </>
+          {page === "dashboard" && user && dashboard && (
+            <RoleDashboard data={dashboard} user={user} navigate={navigate} />
           )}
           {["donations", "tracking"].includes(page) && (
             <section className="panel">
               <div className="section-title">
-                <h2>{donations.length} contribution(s)</h2>
+                <h2>{visibleDonations.length} contribution(s)</h2>
                 <span className="muted">Le parcours de chaque don</span>
               </div>
+              <Field label="Filtrer les dons par statut">
+                <select
+                  value={donationFilter}
+                  onChange={(e) => setDonationFilter(e.target.value)}
+                >
+                  <option value="">Tous les statuts</option>
+                  {[
+                    "PROPOSE",
+                    "ACCEPTE",
+                    "EN_COLLECTE",
+                    "DISTRIBUE",
+                    "REFUSE",
+                    "ANNULE",
+                  ].map((k) => (
+                    <option key={k} value={k}>
+                      {labels[k]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              {needScope && (
+                <p>
+                  Dons pour {needScope.material}{" "}
+                  <button
+                    className="text-button"
+                    onClick={() => setNeedScope(null)}
+                  >
+                    Tous les besoins
+                  </button>
+                </p>
+              )}
               <div className="table-wrap">
                 <table>
                   <thead>
@@ -653,7 +707,7 @@ function App() {
                     </tr>
                   </thead>
                   <tbody>
-                    {donations.map((d) => (
+                    {visibleDonations.map((d) => (
                       <tr key={d.id}>
                         <td>
                           <b>{d.material}</b>
@@ -681,113 +735,125 @@ function App() {
                   </tbody>
                 </table>
               </div>
-              {!donations.length && (
+              {!visibleDonations.length && (
                 <Empty>Vos dons et leur historique apparaîtront ici.</Empty>
               )}
             </section>
           )}
-          {page === "users" && (
-            <>
-              <section className="panel">
-                <h2>Comptes de la communauté</h2>
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Utilisateur</th>
-                        <th>Rôle</th>
-                        <th>Structure</th>
-                        <th>Validation</th>
-                        <th>Accès</th>
-                        <th>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {users.map((u) => (
-                        <tr key={u.id}>
-                          <td>
-                            <b>{u.name}</b>
-                            <small>{u.email}</small>
-                          </td>
-                          <td>{labels[u.role]}</td>
-                          <td>
-                            {u.structure_name || "—"}
-                            <small>{u.region}</small>
-                          </td>
-                          <td>
-                            {u.role === "BENEFICIAIRE"
-                              ? u.validated
-                                ? "Validée"
-                                : "En attente"
-                              : "—"}
-                          </td>
-                          <td>{u.active ? "Actif" : "Désactivé"}</td>
-                          <td>
-                            <div className="inline-actions">
-                              {u.role === "BENEFICIAIRE" && !u.validated && (
-                                <button
-                                  className="secondary small"
-                                  onClick={() =>
-                                    setModal({ type: "validate", data: u })
-                                  }
-                                >
-                                  Valider
-                                </button>
-                              )}
-                              {u.role !== "ADMIN" && (
-                                <button
-                                  className="text-button"
-                                  onClick={() =>
-                                    setModal({ type: "access", data: u })
-                                  }
-                                >
-                                  {u.active ? "Désactiver" : "Réactiver"}
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-              <section className="panel">
-                <h2>Catégories de matériel</h2>
-                <p>{categories.map((c) => c.label).join(" · ")}</p>
-                <Form
-                  action={(v) => api("/admin/categories", "POST", v)}
-                  done={() => success("Catégorie ajoutée.")}
-                  submit="Ajouter une catégorie"
-                >
+          {user?.role === "ADMIN" &&
+            ["users", "categories", "history"].includes(page) && (
+              <>
+                <section className="panel" hidden={page !== "users"}>
+                  <h2>Comptes de la communauté</h2>
                   <Field
-                    label="Libellé de catégorie"
-                    name="label"
-                    required
-                    maxLength={100}
+                    label="Rechercher un utilisateur"
+                    value={adminSearch}
+                    onChange={(e) => setAdminSearch(e.target.value)}
                   />
-                </Form>
-              </section>
-              <section className="panel">
-                <h2>Historique des accès</h2>
-                {audit.map((e) => (
-                  <p key={e.id} className="audit-row">
-                    <ShieldCheck size={16} />
-                    {
-                      {
-                        VALIDATION_STRUCTURE: "Validation de structure",
-                        ACTIVATION: "Activation de compte",
-                        DESACTIVATION: "Désactivation de compte",
-                      }[e.action]
-                    }{" "}
-                    · #{e.target_structure_id || e.target_user_id} · {e.author}
-                    <small>{date(e.created_at)}</small>
-                  </p>
-                ))}
-                {!audit.length && <p className="muted">Aucune modification.</p>}
-              </section>
-            </>
-          )}
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Utilisateur</th>
+                          <th>Rôle</th>
+                          <th>Structure</th>
+                          <th>Validation</th>
+                          <th>Accès</th>
+                          <th>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {users
+                          .filter((u) =>
+                            `${u.name} ${u.email} ${u.structure_name || ""} ${labels[u.role]}`
+                              .toLocaleLowerCase("fr")
+                              .includes(adminSearch.toLocaleLowerCase("fr")),
+                          )
+                          .map((u) => (
+                            <tr key={u.id}>
+                              <td>
+                                <b>{u.name}</b>
+                                <small>{u.email}</small>
+                              </td>
+                              <td>{labels[u.role]}</td>
+                              <td>
+                                {u.structure_name || "—"}
+                                <small>{u.region}</small>
+                              </td>
+                              <td>
+                                {u.role === "BENEFICIAIRE"
+                                  ? u.validated
+                                    ? "Validée"
+                                    : u.validation_status === "REFUSEE"
+                                      ? "Refusée"
+                                      : "En attente"
+                                  : "—"}
+                              </td>
+                              <td>{u.active ? "Actif" : "Désactivé"}</td>
+                              <td>
+                                <div className="inline-actions">
+                                  {u.role !== "ADMIN" && (
+                                    <button
+                                      className="text-button"
+                                      onClick={() =>
+                                        setModal({ type: "access", data: u })
+                                      }
+                                    >
+                                      {u.active ? "Désactiver" : "Réactiver"}
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+                <section className="panel" hidden={page !== "categories"}>
+                  <h2>Catégories de matériel</h2>
+                  <p>{categories.map((c) => c.label).join(" · ")}</p>
+                  <Form
+                    action={(v) => api("/admin/categories", "POST", v)}
+                    done={() => success("Catégorie ajoutée.")}
+                    submit="Ajouter une catégorie"
+                  >
+                    <Field
+                      label="Libellé de catégorie"
+                      name="label"
+                      required
+                      maxLength={100}
+                    />
+                  </Form>
+                </section>
+                <section className="panel" hidden={page !== "history"}>
+                  <h2>Historique des actions</h2>
+                  <Field
+                    label="Rechercher dans l’historique"
+                    value={adminSearch}
+                    onChange={(e) => setAdminSearch(e.target.value)}
+                  />
+                  {audit
+                    .filter((e) =>
+                      `${actionLabels[e.action] || e.action} ${e.author} ${e.reason || ""} ${e.entity_id}`
+                        .toLocaleLowerCase("fr")
+                        .includes(adminSearch.toLocaleLowerCase("fr")),
+                    )
+                    .map((e) => (
+                      <p key={e.id} className="audit-row">
+                        <ShieldCheck size={16} />
+                        {actionLabels[e.action] || e.action} · #{e.entity_id} ·{" "}
+                        {e.author}
+                        {e.reason && <span>{e.reason}</span>}
+                        <small>{date(e.created_at)}</small>
+                      </p>
+                    ))}
+                  {!audit.length && (
+                    <p className="muted">Aucune modification.</p>
+                  )}
+                </section>
+              </>
+            )}
           {page === "profile" && user && (
             <div className="dashboard-grid">
               <section className="panel">
@@ -827,7 +893,9 @@ function App() {
                       status={
                         user.validated
                           ? "Structure validée"
-                          : "Validation en attente"
+                          : user.validation_status === "REFUSEE"
+                            ? "Structure refusée"
+                            : "Validation en attente"
                       }
                     />
                   </div>
@@ -843,7 +911,9 @@ function App() {
                   done={() => {
                     setToken(null);
                     setUser(null);
-                    navigate("needs");
+                    resetPrivate();
+                    setPage("home");
+                    history.replaceState(null, "", "#home");
                     success("Mot de passe modifié. Reconnectez-vous.");
                   }}
                   submit="Modifier le mot de passe"
@@ -882,6 +952,7 @@ function App() {
               login: "Heureux de vous retrouver",
               register: "Rejoindre MadrassaSolidarité",
               need: "Publier un besoin",
+              editNeed: "Modifier le besoin",
               needDetail: modal.data?.material,
               donation: `Don #${modal.data?.id} · ${modal.data?.material}`,
               validate: "Valider cette structure",
@@ -901,8 +972,12 @@ function App() {
                   setModal(null);
                   const destination = returnAfterLogin.current;
                   returnAfterLogin.current = null;
-                  setPage(destination?.page || "dashboard");
-                  if (destination?.need)
+                  const next = canVisit(destination?.page, r.user)
+                    ? destination.page
+                    : "dashboard";
+                  setPage(next);
+                  history.replaceState(null, "", `#${next}`);
+                  if (destination?.need && r.user.role === "DONATEUR")
                     setModal({ type: "needDetail", data: destination.need });
                 }}
                 submit="Se connecter"
@@ -941,54 +1016,22 @@ function App() {
               }}
             />
           )}
-          {modal.type === "need" && (
-            <Form
-              action={(v) =>
-                api("/needs", "POST", {
-                  ...v,
-                  categoryId: Number(v.categoryId),
-                  requested: Number(v.requested),
-                })
-              }
-              done={() => success("Votre besoin est publié.")}
-              submit="Publier le besoin"
-            >
-              <Field
-                label="Matériel demandé"
-                name="material"
-                placeholder="Ex. Cahiers 96 pages"
-                required
-                maxLength={150}
+          {["need", "editNeed"].includes(modal.type) &&
+            user?.role !== "DONATEUR" &&
+            user && (
+              <NeedEditor
+                data={modal.data}
+                categories={categories}
+                done={() => {
+                  setPage("needs");
+                  success(
+                    modal.type === "need"
+                      ? "Votre besoin est publié."
+                      : "Besoin modifié.",
+                  );
+                }}
               />
-              <Field label="Catégorie">
-                <select name="categoryId" required>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field
-                label="Quantité demandée"
-                name="requested"
-                type="number"
-                min={1}
-                max={1000000}
-                required
-              />
-              <Field label="Précisions utiles">
-                <textarea
-                  name="description"
-                  maxLength={2000}
-                  placeholder="Format, état souhaité, usage prévu…"
-                />
-              </Field>
-              <p className="muted">
-                Localisation : {user.region} · {user.address}
-              </p>
-            </Form>
-          )}
+            )}
           {modal.type === "needDetail" && (
             <>
               <Badge status={modal.data.status} />
@@ -1014,34 +1057,73 @@ function App() {
                   <b>{fmt(modal.data.available)}</b>Disponibles
                 </span>
               </div>
+              {user &&
+                (user.role === "ADMIN" ||
+                  (user.role === "BENEFICIAIRE" &&
+                    user.structure_id === modal.data.structure_id)) && (
+                  <section className="action-panel">
+                    <p>
+                      Publication :{" "}
+                      {modal.data.publication_state === "ARCHIVE"
+                        ? "Archivé"
+                        : "Publié"}
+                    </p>
+                    <button
+                      className="secondary"
+                      onClick={() => {
+                        setNeedScope(modal.data);
+                        setModal(null);
+                        setPage("donations");
+                      }}
+                    >
+                      Consulter les dons associés
+                    </button>
+                    {modal.data.publication_state === "PUBLIE" && (
+                      <>
+                        <button
+                          className="secondary"
+                          onClick={() =>
+                            setModal({ type: "editNeed", data: modal.data })
+                          }
+                        >
+                          Modifier le besoin
+                        </button>
+                        <Form
+                          action={() => {
+                            if (
+                              !window.confirm(
+                                "Archiver définitivement ce besoin ?",
+                              )
+                            )
+                              throw new Error("Archivage annulé.");
+                            return api(
+                              `/needs/${modal.data.id}/archive`,
+                              "POST",
+                            );
+                          }}
+                          done={() => success("Besoin archivé.")}
+                          submit="Archiver le besoin"
+                        >
+                          <p>
+                            Les dons actifs doivent être résolus avant
+                            l’archivage.
+                          </p>
+                        </Form>
+                      </>
+                    )}
+                  </section>
+                )}
               {user?.role === "DONATEUR" ? (
-                <Form
-                  action={(v) =>
-                    api("/donations", "POST", {
-                      needId: modal.data.id,
-                      quantity: Number(v.quantity),
-                    })
-                  }
-                  done={() =>
+                <DonationWizard
+                  need={modal.data}
+                  done={() => {
+                    setPage("donations");
+                    history.replaceState(null, "", "#donations");
                     success(
                       "Proposition envoyée. L’administration examinera votre contribution.",
-                    )
-                  }
-                  submit="Proposer ce don"
-                >
-                  <Field
-                    label="Quantité proposée"
-                    name="quantity"
-                    type="number"
-                    min={1}
-                    max={1000000}
-                    required
-                  />
-                  <p className="muted">
-                    Une proposition ne réserve pas de quantité. L’administration
-                    pourra accepter tout ou partie de votre don.
-                  </p>
-                </Form>
+                    );
+                  }}
+                />
               ) : (
                 !user && (
                   <button
@@ -1063,28 +1145,6 @@ function App() {
               user={user}
               refresh={refreshDonation}
             />
-          )}
-          {modal.type === "validate" && (
-            <Form
-              action={() =>
-                api(
-                  `/admin/structures/${modal.data.structure_id}/validate`,
-                  "PUT",
-                )
-              }
-              done={() =>
-                success("Structure validée. Elle peut désormais publier.")
-              }
-              submit="Valider la structure"
-            >
-              <p>
-                <b>{modal.data.structure_name}</b>
-              </p>
-              <p>
-                {modal.data.address} · {modal.data.region}
-              </p>
-              <p>Cette validation autorise la publication de ses besoins.</p>
-            </Form>
           )}
           {modal.type === "access" && (
             <Form
@@ -1208,6 +1268,18 @@ function DonationDetail({ data: d, user, refresh }) {
     }
   };
   const admin = user.role === "ADMIN";
+  const collection = d.operations.find((o) => o.type === "COLLECTE");
+  const distribution = d.operations.find((o) => o.type === "DISTRIBUTION");
+  const nextOperation =
+    d.status === "ACCEPTE" && !collection
+      ? "COLLECTE"
+      : d.status === "EN_COLLECTE" && !distribution
+        ? "DISTRIBUTION"
+        : null;
+  const [reschedule, setReschedule] = useState(null);
+  const [closing, setClosing] = useState(null);
+  const closed = ["REFUSE", "ANNULE"].includes(d.status);
+
   return (
     <>
       <div className="donation-heading">
@@ -1227,7 +1299,7 @@ function DonationDetail({ data: d, user, refresh }) {
           <b>{d.received}</b>Reçus
         </span>
       </div>
-      {admin && d.status === "PROPOSE" && (
+      {admin && d.status === "PROPOSE" && d.need.available > 0 && (
         <section className="action-panel">
           <h3>Accepter la proposition</h3>
           <Form
@@ -1244,17 +1316,80 @@ function DonationDetail({ data: d, user, refresh }) {
               name="quantity"
               type="number"
               min={1}
-              max={d.proposed}
-              defaultValue={d.proposed}
+              max={Math.min(d.proposed, d.need.available)}
+              defaultValue={Math.min(d.proposed, d.need.available)}
               required
             />
             <p className="muted">
-              La quantité doit rester dans la limite disponible du besoin. Une
-              acceptation partielle est possible.
+              Disponible actuel : {d.need.available}. Une acceptation partielle
+              est possible.
             </p>
           </Form>
         </section>
       )}
+      {admin && d.status === "PROPOSE" && d.need.available <= 0 && (
+        <p className="alert warning">
+          Ce besoin n’a plus de quantité disponible pour une acceptation.
+        </p>
+      )}
+      {admin && d.status === "PROPOSE" && (
+        <button className="secondary" onClick={() => setClosing("reject")}>
+          Refuser la proposition
+        </button>
+      )}
+      {((user.role === "DONATEUR" && d.status === "PROPOSE") ||
+        (admin && ["PROPOSE", "ACCEPTE"].includes(d.status))) && (
+        <button className="secondary" onClick={() => setClosing("cancel")}>
+          Annuler le don
+        </button>
+      )}
+      {closing && !closed && (
+        <Form
+          action={(v) => {
+            if (
+              !window.confirm(
+                closing === "reject"
+                  ? "Refuser définitivement cette proposition ?"
+                  : "Annuler définitivement ce don et libérer sa réservation éventuelle ?",
+              )
+            )
+              throw new Error("Action annulée.");
+            return api(`/donations/${d.id}/${closing}`, "POST", v);
+          }}
+          done={async () => {
+            setClosing(null);
+            await refresh();
+          }}
+          submit={
+            closing === "reject"
+              ? "Confirmer le refus"
+              : "Confirmer l’annulation"
+          }
+        >
+          <Field label="Motif" name="reason" required maxLength={1000} />
+        </Form>
+      )}
+      <h3>Étapes du don</h3>
+      <ol className="timeline">
+        {[
+          ["Proposition envoyée", true],
+          ["Proposition acceptée", d.accepted != null],
+          ["Collecte planifiée", !!collection],
+          ["Matériel collecté", !!collection?.completed_at],
+          ["Distribution planifiée", !!distribution],
+          ["Matériel remis", !!distribution?.completed_at],
+          ["Réception confirmée", d.status === "DISTRIBUE"],
+        ].map(([label, complete]) => (
+          <li key={label}>
+            <span className="timeline-dot" />
+            <div>
+              {complete ? "✓ " : ""}
+              {label}
+              {!complete && (closed ? " — sans suite" : " — à venir")}
+            </div>
+          </li>
+        ))}
+      </ol>
       <h3>Collecte & distribution</h3>
       {!d.operations.length && (
         <p className="muted">Aucune opération planifiée.</p>
@@ -1284,6 +1419,11 @@ function DonationDetail({ data: d, user, refresh }) {
                 Marquer réalisée
               </button>
             )}
+          {admin && !o.completed_at && !closed && (
+            <button className="text-button" onClick={() => setReschedule(o)}>
+              Reprogrammer
+            </button>
+          )}
           {o.completed_at && <Check size={18} />}
         </div>
       ))}
@@ -1292,7 +1432,38 @@ function DonationDetail({ data: d, user, refresh }) {
           {actionError}
         </p>
       )}
-      {admin && ["ACCEPTE", "EN_COLLECTE"].includes(d.status) && (
+      {admin && reschedule && !closed && (
+        <Form
+          key={reschedule.id}
+          action={(v) =>
+            api(`/donations/${d.id}/operations/${reschedule.id}`, "PUT", {
+              ...v,
+              type: reschedule.type,
+              scheduledAt: new Date(v.scheduledAt).toISOString(),
+            })
+          }
+          done={async () => {
+            setReschedule(null);
+            await refresh();
+          }}
+          submit="Enregistrer la reprogrammation"
+        >
+          <Field
+            label="Nouveau lieu"
+            name="location"
+            defaultValue={reschedule.location}
+            required
+            maxLength={300}
+          />
+          <Field
+            label="Nouvelle date prévue"
+            name="scheduledAt"
+            type="datetime-local"
+            required
+          />
+        </Form>
+      )}
+      {admin && nextOperation && (
         <details className="action-panel">
           <summary>Planifier une opération</summary>
           <Form
@@ -1312,8 +1483,9 @@ function DonationDetail({ data: d, user, refresh }) {
                   d.status === "ACCEPTE" ? "COLLECTE" : "DISTRIBUTION"
                 }
               >
-                <option value="COLLECTE">Collecte</option>
-                <option value="DISTRIBUTION">Distribution</option>
+                <option value={nextOperation}>
+                  {nextOperation === "COLLECTE" ? "Collecte" : "Distribution"}
+                </option>
               </select>
             </Field>
             <Field
@@ -1331,35 +1503,43 @@ function DonationDetail({ data: d, user, refresh }) {
           </Form>
         </details>
       )}
-      {user.role === "BENEFICIAIRE" && d.status === "EN_COLLECTE" && (
-        <section className="action-panel">
-          <h3>Confirmer la réception</h3>
-          <Form
-            action={(v) =>
-              api(`/donations/${d.id}/receive`, "POST", {
-                quantity: Number(v.quantity),
-              })
-            }
-            done={refresh}
-            submit="Confirmer définitivement"
-          >
-            <Field
-              label="Quantité réellement reçue"
-              name="quantity"
-              type="number"
-              min={1}
-              max={d.accepted}
-              required
-              defaultValue={d.accepted}
-            />
-            <p className="muted">
-              Cette confirmation unique clôture le don et libère les quantités
-              non reçues. La remise doit avoir été enregistrée par
-              l’administration.
-            </p>
-          </Form>
-        </section>
-      )}
+      {user.role === "BENEFICIAIRE" &&
+        d.status === "EN_COLLECTE" &&
+        distribution?.completed_at && (
+          <section className="action-panel">
+            <h3>Confirmer la réception</h3>
+            <Form
+              action={(v) => {
+                if (
+                  !window.confirm(
+                    `Confirmer définitivement la réception de ${v.quantity} article(s) ?`,
+                  )
+                )
+                  throw new Error("Confirmation annulée.");
+                return api(`/donations/${d.id}/receive`, "POST", {
+                  quantity: Number(v.quantity),
+                });
+              }}
+              done={refresh}
+              submit="Confirmer définitivement"
+            >
+              <Field
+                label="Quantité réellement reçue"
+                name="quantity"
+                type="number"
+                min={1}
+                max={d.accepted}
+                required
+                defaultValue={d.accepted}
+              />
+              <p className="muted">
+                Cette confirmation unique clôture le don et libère les quantités
+                non reçues. La remise doit avoir été enregistrée par
+                l’administration.
+              </p>
+            </Form>
+          </section>
+        )}
       {d.receipt.map((r) => (
         <div className="alert success" key={r.id}>
           <Check size={20} />
@@ -1374,6 +1554,7 @@ function DonationDetail({ data: d, user, refresh }) {
             <span className="timeline-dot" />
             <div>
               <b>{labels[e.new_status]}</b>
+              {e.reason && <p>Motif : {e.reason}</p>}
               <p>
                 {e.author} · {date(e.created_at)}
               </p>
