@@ -90,7 +90,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Huit parcours sont exécutés sur ordinateur et mobile (16 tests) : consultation/inscription/profil ; inscription d’école et cycle des dons 40+60 ; filtres et position du tableau ; navigation publique et reprise après connexion ; erreur de chargement et récupération ; autorisations/session ; validation corrigée et archivage ; récapitulatif, refus et annulation. Les captures historiques de la refonte sont dans `docs/captures/refonte/`, les nouvelles captures de recette dans `.local/screenshots/`, le rapport local dans `frontend/playwright-report/`. Les traces locales sont ignorées par Git ; une trace peut contenir des données d’authentification.
+Huit parcours sont exécutés sur ordinateur et mobile (16 tests) : consultation/inscription/profil ; inscription d’école et cycle des dons 40+60 ; filtres et position du tableau ; navigation publique et reprise après connexion ; erreur de chargement et récupération ; autorisations/session ; validation corrigée et archivage ; récapitulatif, refus et annulation. Les captures historiques de la refonte sont dans `docs/captures/refonte/`, les captures de recette partageables dans `docs/captures/recette/`, et le rapport local dans `frontend/playwright-report/`. Les traces locales sont ignorées par Git ; une trace peut contenir des données d’authentification.
 
 ### Compilation et développement
 
