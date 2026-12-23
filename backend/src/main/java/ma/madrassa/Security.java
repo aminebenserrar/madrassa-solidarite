@@ -49,7 +49,7 @@ public class Security {
         };
         return http.csrf(c->c.disable()).sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a->a.requestMatchers("/api/auth/**","/actuator/health").permitAll()
-                .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/needs","/api/categories","/api/regions").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/needs","/api/needs/*","/api/categories","/api/regions","/api/structures").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN").anyRequest().authenticated())
             .exceptionHandling(e->e.authenticationEntryPoint((req,res,ex)->json(res,401,"Connectez-vous pour continuer."))
                 .accessDeniedHandler((req,res,ex)->json(res,403,"Action non autorisée.")))

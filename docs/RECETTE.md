@@ -57,7 +57,7 @@ La première exécution a détecté une association de libellé ambiguë sur le 
 
 Le navigateur intégré n’a pas pu être utilisé à cause d’une erreur de configuration de l’outil (`sandboxPolicy` absent). La vérification a été effectuée avec Chromium local en remplacement. Safari, Firefox, appareils physiques, tests de charge et audit de sécurité externe n’ont pas été exécutés. L’émulation mobile n’est pas présentée comme un test sur téléphone réel.
 
-Les captures locales de chaque réception sont dans `.local/screenshots/`. Les traces d’échec ne sont pas versionnées. Les parcours UI ajoutent des comptes/écoles fictifs distincts à chaque exécution et peuvent être rejoués sans effacer la base.
+Les captures partageables de l’accueil et de chaque réception sont dans [`docs/captures/recette/`](captures/recette/). Les traces d’échec et les captures brutes locales ne sont pas versionnées. Les parcours UI ajoutent des comptes/écoles fictifs distincts à chaque exécution et peuvent être rejoués sans effacer la base.
 
 ## Reproduction
 

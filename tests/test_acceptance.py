@@ -55,6 +55,11 @@ class Acceptance(unittest.TestCase):
 
     def call(self, path, method='GET', body=None, token=None, expected=200):
         code, data = request(path, method, body, token)
+        for attempt in range(2):
+            if code != 409 or 'autre opération' not in data.get('message', ''):
+                break
+            import time; time.sleep(.05 * (attempt + 1))
+            code, data = request(path, method, body, token)
         self.assertEqual(code, expected, (path, data))
         return data
 
@@ -228,6 +233,175 @@ class Acceptance(unittest.TestCase):
         d = self.logistics(d)
         self.call(f"/donations/{d['id']}/operations/{d['operations'][0]['id']}/complete", 'POST', token=self.admin, expected=409)
         self.assertEqual(len(d['events']), 3)
+
+    def test_17_closed_or_reserved_need_rejects_proposals(self):
+        n = self.need(); d = self.propose(n, 100); self.accept(d, 100)
+        self.call('/donations', 'POST', {'needId': n['id'], 'quantity': 1}, self.donor, 409)
+        self.logistics(d)
+        self.call(f"/donations/{d['id']}/receive", 'POST', {'quantity': 100}, self.school)
+        self.call('/donations', 'POST', {'needId': n['id'], 'quantity': 1}, self.donor, 409)
+        self.assertNotIn(n['id'], [r['id'] for r in self.call('/needs?availableOnly=true')])
+
+    def test_18_refusal_and_cancellation(self):
+        n = self.need(); d = self.propose(n, 30)
+        path = f"/donations/{d['id']}/reject"
+        self.call(path, 'POST', {'reason': '   '}, self.admin, 400)
+        self.call(path, 'POST', {'reason': 'Matériel inadapté'}, self.donor, 403)
+        result = self.call(path, 'POST', {'reason': 'Matériel inadapté'}, self.admin)
+        self.assertEqual(result['status'], 'REFUSE')
+        self.assertEqual(result['events'][-1]['reason'], 'Matériel inadapté')
+        self.call(f"/donations/{d['id']}/accept", 'POST', {'quantity': 20}, self.admin, 409)
+        d = self.propose(n, 30); path = f"/donations/{d['id']}/cancel"
+        self.call(path, 'POST', {'reason': 'Indisponible'}, self.other_donor, 403)
+        self.call(path, 'POST', {'reason': 'Indisponible'}, self.school, 403)
+        result = self.call(path, 'POST', {'reason': 'Indisponible'}, self.donor)
+        self.assertEqual(result['status'], 'ANNULE')
+        self.call(path, 'POST', {'reason': 'Encore'}, self.donor, 409)
+        self.assertEqual(self.get_need(n)['available'], 100)
+
+    def test_19_admin_cancellation_releases_reservation(self):
+        n = self.need(); d = self.propose(n, 60); self.accept(d, 60)
+        self.call(f"/donations/{d['id']}/cancel", 'POST', {'reason': 'Arrêt'}, self.donor, 409)
+        self.call(f"/donations/{d['id']}/cancel", 'POST', {'reason': 'Arrêt avant collecte'}, self.admin)
+        self.assertEqual(self.get_need(n)['available'], 100)
+        d = self.propose(n, 60); self.accept(d, 60); self.logistics(d)
+        self.call(f"/donations/{d['id']}/cancel", 'POST', {'reason': 'Trop tard'}, self.admin, 409)
+        self.assertEqual(self.get_need(n)['reserved'], 60)
+
+    def test_20_edit_and_archive_preserve_history(self):
+        n = self.need(); d = self.propose(n, 60)
+        body = {'categoryId': self.category, 'material': n['material'], 'description': 'Corrigé', 'requested': 100}
+        self.call(f"/needs/{n['id']}", 'PUT', body, self.other_school, 403)
+        self.call(f"/needs/{n['id']}", 'PUT', body, self.donor, 403)
+        self.call(f"/needs/{n['id']}/archive", 'POST', token=self.school, expected=409)
+        self.accept(d, 60)
+        self.call(f"/needs/{n['id']}", 'PUT', dict(body, requested=59), self.school, 409)
+        self.call(f"/needs/{n['id']}", 'PUT', dict(body, material='Autre matériel'), self.school, 409)
+        self.call(f"/needs/{n['id']}", 'PUT', dict(body, requested=60), self.school)
+        self.logistics(d); self.call(f"/donations/{d['id']}/receive", 'POST', {'quantity': 40}, self.school)
+        self.call(f"/needs/{n['id']}", 'PUT', dict(body, requested=39), self.school, 409)
+        archived = self.call(f"/needs/{n['id']}/archive", 'POST', token=self.school)
+        self.assertEqual(archived['publication_state'], 'ARCHIVE')
+        self.assertEqual(archived['status'], 'PARTIELLEMENT_SATISFAIT')
+        self.assertNotIn(n['id'], [r['id'] for r in self.call('/needs')])
+        self.call('/donations', 'POST', {'needId': n['id'], 'quantity': 1}, self.donor, 409)
+        self.call(f"/needs/{n['id']}", token=self.other_school, expected=403)
+        self.call(f"/needs/{n['id']}", expected=401)
+        self.assertEqual(len(self.call(f"/donations/{d['id']}", token=self.donor)['receipt']), 1)
+
+    def test_21_logistics_duplicate_reschedule_and_order(self):
+        n = self.need(); d = self.propose(n, 40); self.accept(d, 40)
+        path = f"/donations/{d['id']}/operations"
+        body = {'type': 'COLLECTE', 'location': 'École', 'scheduledAt': '2090-01-01T10:00:00Z'}
+        self.call(path, 'POST', dict(body, type='DISTRIBUTION'), self.admin, 409)
+        results = self.race([(path, 'POST', body, self.admin)]*2)
+        self.assertEqual(sorted(c for c, _ in results), [201, 409])
+        op = self.call(f"/donations/{d['id']}", token=self.admin)['operations'][0]
+        self.call(path+f"/{op['id']}", 'PUT', dict(body, location='Nouveau lieu'), self.admin)
+        self.call(path+f"/{op['id']}/complete", 'POST', token=self.admin)
+        self.call(path+f"/{op['id']}", 'PUT', body, self.admin, 409)
+        self.call(f"/donations/{d['id']}/receive", 'POST', {'quantity': 40}, self.school, 409)
+        result = self.call(path, 'POST', dict(body, type='DISTRIBUTION'), self.admin, 201)
+        self.call(f"/donations/{d['id']}/receive", 'POST', {'quantity': 40}, self.school, 409)
+        self.call(path+f"/{result['operations'][-1]['id']}/complete", 'POST', token=self.admin)
+        self.call(f"/donations/{d['id']}/receive", 'POST', {'quantity': 40}, self.school)
+
+    def test_22_structure_rejection_correction_resubmission(self):
+        token, user = self.account('BENEFICIAIRE')
+        path = f"/admin/structures/{user['structure_id']}"
+        self.call(path+'/reject', 'PUT', {'reason': ''}, self.admin, 400)
+        self.call(path+'/reject', 'PUT', {'reason': 'Adresse incomplète'}, self.admin)
+        structure = self.call('/me/structure', token=token)
+        self.assertEqual(structure['validation_status'], 'REFUSEE')
+        self.assertEqual(structure['rejection_reason'], 'Adresse incomplète')
+        self.call('/needs', 'POST', {'categoryId': self.category, 'material': 'Interdit', 'description': '', 'requested': 10}, token, 403)
+        self.call(path+'/validate', 'PUT', token=self.admin, expected=409)
+        body = {k: structure[k] for k in ('name','type','region','address')}; body['address'] = 'Adresse complète'
+        self.call('/me/structure', 'PUT', body, token)
+        self.call('/me/structure/resubmit', 'POST', token=token)
+        self.call(path+'/validate', 'PUT', token=self.admin)
+        self.assertTrue(self.call('/me', token=token)['validated'])
+        public = next(s for s in self.call('/structures') if s['id']==user['structure_id'])
+        self.assertNotIn('rejection_reason', public); self.assertNotIn('email', public)
+
+    def test_23_donor_dashboard_is_personal(self):
+        rows = self.call('/donations', token=self.donor)
+        dashboard = self.call('/dashboard', token=self.donor)
+        t = dashboard['totals']
+        self.assertEqual(t['proposals'], len(rows))
+        self.assertEqual(t['received'], sum(d['received'] for d in rows))
+        self.assertEqual(t['rejected'], sum(d['status']=='REFUSE' for d in rows))
+        self.assertEqual(t['cancelled'], sum(d['status']=='ANNULE' for d in rows))
+        self.assertNotIn('structure_name', dashboard)
+        token, _ = self.account('DONATEUR')
+        self.assertEqual(self.call('/dashboard', token=token)['totals']['proposals'], 0)
+
+    def test_24_idempotent_proposal_and_concurrent_archive(self):
+        n = self.need(); key = str(uuid.uuid4())
+        body = {'needId': n['id'], 'quantity': 20, 'requestId': key}
+        results = self.race([('/donations','POST',body,self.donor)]*2)
+        self.assertEqual([c for c,_ in results], [201,201])
+        self.assertEqual(results[0][1]['id'], results[1][1]['id'])
+        self.call('/donations','POST',dict(body,quantity=21),self.donor,409)
+        n = self.need()
+        results = self.race([(f"/needs/{n['id']}/archive",'POST',None,self.school),('/donations','POST',{'needId':n['id'],'quantity':1},self.donor)])
+        self.assertIn([c for c,_ in results], ([200,409],[409,201]))
+
+    def test_25_edit_accept_and_cancel_accept_races(self):
+        n=self.need(); d=self.propose(n,70)
+        edit={'categoryId':self.category,'material':n['material'],'description':'','requested':50}
+        results=self.race([(f"/needs/{n['id']}",'PUT',edit,self.school),(f"/donations/{d['id']}/accept",'POST',{'quantity':70},self.admin)])
+        self.assertEqual(sorted(c for c,_ in results),[200,409])
+        self.assertGreaterEqual(self.get_need(n)['available'],0)
+        n=self.need(); d=self.propose(n,40)
+        results=self.race([(f"/donations/{d['id']}/cancel",'POST',{'reason':'Annulé'},self.donor),(f"/donations/{d['id']}/accept",'POST',{'quantity':40},self.admin)])
+        self.assertEqual(sorted(c for c,_ in results),[200,409])
+        self.assertIn(self.get_need(n)['reserved'],(0,40))
+
+    def test_26_public_and_private_endpoints(self):
+        n=self.need()
+        self.call(f"/needs/{n['id']}")
+        self.call('/needs?all=true',token=self.donor,expected=403)
+        self.call('/needs?mine=true',expected=401)
+        self.call('/admin/structures',token=self.school,expected=403)
+        self.call('/me/structure',token=self.donor,expected=403)
+        self.call('/dashboard',token='expired-or-invalid-token',expected=401)
+        self.call('/donations',expected=401)
+        d=self.propose(n,1)
+        self.call(f"/donations/{d['id']}/reject",'POST',{'reason':'Audit de recette'},self.admin)
+        d=self.propose(n,1); self.accept(d,1)
+        body={'type':'COLLECTE','location':'Point de recette','scheduledAt':'2090-01-01T10:00:00Z'}
+        planned=self.call(f"/donations/{d['id']}/operations",'POST',body,self.admin,201)
+        self.call(f"/donations/{d['id']}/operations/{planned['operations'][0]['id']}",'PUT',dict(body,location='Point corrigé'),self.admin)
+        events=self.call('/admin/access-history',token=self.admin)
+        self.assertTrue(any(e['action']=='REFUSE' and e['reason'] for e in events))
+        self.assertTrue(any(e['action']=='COLLECTE_REPROGRAMMEE' for e in events))
+
+    def test_27_parallel_flows_and_global_reads(self):
+        needs=[self.need() for _ in range(3)]
+        barrier=threading.Barrier(4)
+        def flow(n):
+            barrier.wait(timeout=10)
+            for quantity in (40,60):
+                d=self.propose(n,quantity); self.accept(d,quantity); self.logistics(d)
+                self.call(f"/donations/{d['id']}/receive",'POST',{'quantity':quantity},self.school)
+            return self.get_need(n)
+        def reader():
+            barrier.wait(timeout=10)
+            for _ in range(20):
+                code,data=request('/needs')
+                self.assertIn(code,(200,409),(code,data))
+                if code==200:self.assertTrue(all(n['available']>=0 for n in data))
+                code,data=request('/dashboard',token=self.admin)
+                self.assertIn(code,(200,409),(code,data))
+            self.call('/me',token=self.admin)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            flows=[pool.submit(flow,n) for n in needs]
+            reads=pool.submit(reader)
+            for future in flows:
+                n=future.result(timeout=60)
+                self.assertEqual((n['received'],n['reserved'],n['available'],n['status']),(100,0,0,'SATISFAIT'))
+            reads.result(timeout=60)
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

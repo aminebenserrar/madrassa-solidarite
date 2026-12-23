@@ -9,9 +9,24 @@ const env = Object.fromEntries(
     .filter((l) => l.includes("=") && !l.startsWith("#"))
     .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]),
 );
+test.beforeEach(async ({ page }) => {
+  page.on("dialog", (dialog) => dialog.accept());
+});
+
 const screenshots = resolve("../.local/screenshots");
 mkdirSync(screenshots, { recursive: true });
 
+async function nav(page, name) {
+  const menu = page.getByRole("button", {
+    name: "Ouvrir le menu",
+    exact: true,
+  });
+  if (await menu.isVisible()) await menu.click();
+  await page
+    .getByRole("navigation", { name: "Navigation principale" })
+    .getByRole("button", { name, exact: true })
+    .click();
+}
 async function login(page, email, password) {
   await page.getByRole("button", { name: "Se connecter", exact: true }).click();
   const dialog = page.getByRole("dialog");
@@ -21,7 +36,7 @@ async function login(page, email, password) {
     .getByRole("button", { name: "Se connecter", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Vue d’ensemble" }),
+    page.getByRole("heading", { name: /^Tableau de bord/ }),
   ).toBeVisible();
   await expect(page.getByText("Chargement des données…")).toHaveCount(0);
 }
@@ -38,8 +53,9 @@ test("Accueil, filtres, inscription donateur et profil", async ({
   const jsErrors = [];
   page.on("pageerror", (e) => jsErrors.push(e.message));
   await page.goto("/");
+  await nav(page, "Explorer les besoins");
   await expect(
-    page.getByRole("heading", { name: "Cahiers 96 pages", exact: true }),
+    page.getByRole("link", { name: "Cahiers 96 pages", exact: true }),
   ).toBeVisible();
   await expect(page.getByText("Chargement des données…")).toHaveCount(0);
   await page.screenshot({
@@ -51,18 +67,23 @@ test("Accueil, filtres, inscription donateur et profil", async ({
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBeTruthy();
+  await page.getByRole("button", { name: "Filtres", exact: true }).click();
   await page
-    .getByRole("combobox", { name: "Filtrer par région" })
+    .getByLabel("Région", { exact: true })
     .selectOption({ label: "Souss-Massa" });
+  await page.getByRole("button", { name: "Appliquer", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Cahiers 96 pages", exact: true }),
+    page.getByRole("link", { name: "Cahiers 96 pages", exact: true }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole("heading", { name: "Ordinateurs portables", exact: true }),
+    page.getByRole("link", { name: "Ordinateurs portables", exact: true }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Filtres 1", exact: true }).click();
   await page
-    .getByRole("combobox", { name: "Filtrer par région" })
-    .selectOption("");
+    .getByRole("button", { name: "Réinitialiser", exact: true })
+    .click();
+  await page.keyboard.press("Escape");
+  await nav(page, "Accueil");
   await page.getByRole("button", { name: "Rejoindre le mouvement" }).click();
   const dialog = page.getByRole("dialog");
   const email = `ui-donor-${randomUUID()}@example.test`,
@@ -83,7 +104,7 @@ test("Accueil, filtres, inscription donateur et profil", async ({
   await dialog
     .getByRole("button", { name: "Se connecter", exact: true })
     .click();
-  await page.getByRole("button", { name: "Mon profil", exact: true }).click();
+  await nav(page, "Mon profil");
   await page
     .getByLabel("Nom complet", { exact: true })
     .fill("Donateur profil modifié");
@@ -106,6 +127,7 @@ test("Parcours complet école validée, dons de 40 puis 60", async ({
   const jsErrors = [];
   page.on("pageerror", (e) => jsErrors.push(e.message));
   await page.goto("/");
+  await nav(page, "Accueil");
   await page.getByRole("button", { name: "Rejoindre le mouvement" }).click();
   let dialog = page.getByRole("dialog");
   await dialog.getByLabel("Je souhaite").selectOption("BENEFICIAIRE");
@@ -126,31 +148,35 @@ test("Parcours complet école validée, dons de 40 puis 60", async ({
   ).toBeVisible();
   await dialog.getByRole("button", { name: "Fermer", exact: true }).click();
   await login(page, email, password);
-  await page.getByRole("button", { name: "Explorer les besoins" }).click();
+  await nav(page, "Mes besoins");
+  const toggle = page.getByRole("button", {
+    name: "Ouvrir le menu",
+    exact: true,
+  });
+  if (await toggle.isVisible()) await toggle.click();
   await expect(
-    page.getByRole("button", { name: "Publier un besoin" }),
+    page.getByRole("button", { name: "Publier un besoin", exact: true }),
   ).toBeDisabled();
+  const closeMenu = page.getByRole("button", {
+    name: "Fermer le menu",
+    exact: true,
+  });
+  if (await closeMenu.isVisible()) await closeMenu.click();
   await logout(page);
   await login(page, env.ADMIN_EMAIL, env.ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Structures & accès" }).click();
+  await nav(page, "Gestion des structures");
   await page
-    .getByRole("row")
-    .filter({ hasText: email })
-    .getByRole("button", { name: "Valider", exact: true })
-    .click();
-  await page
-    .getByRole("dialog")
+    .getByRole("article")
+    .filter({ has: page.getByRole("heading", { name: school, exact: true }) })
     .getByRole("button", { name: "Valider la structure", exact: true })
     .click();
   await expect(
-    page.getByText("Structure validée. Elle peut désormais publier.", {
-      exact: true,
-    }),
-  ).toBeVisible();
+    page.getByRole("article").filter({ hasText: school }),
+  ).toHaveCount(0);
   await logout(page);
   await login(page, email, password);
-  await page.getByRole("button", { name: "Explorer les besoins" }).click();
-  await page.getByRole("button", { name: "Publier un besoin" }).click();
+  await nav(page, "Mes besoins");
+  await nav(page, "Publier un besoin");
   dialog = page.getByRole("dialog");
   await dialog.getByLabel("Matériel demandé").fill(material);
   await dialog.getByLabel("Quantité demandée").fill("100");
@@ -161,22 +187,21 @@ test("Parcours complet école validée, dons de 40 puis 60", async ({
     .getByRole("button", { name: "Publier le besoin", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: material, exact: true }),
+    page.getByRole("link", { name: material, exact: true }),
   ).toBeVisible();
   await logout(page);
   for (const quantity of [40, 60]) {
     await login(page, "donateur@madrassa.local", env.DEMO_PASSWORD);
-    await page.getByRole("button", { name: "Explorer les besoins" }).click();
-    await page
-      .getByRole("article")
-      .filter({
-        has: page.getByRole("heading", { name: material, exact: true }),
-      })
-      .getByRole("button", { name: "Contribuer à ce besoin" })
-      .click();
+    await nav(page, "Explorer les besoins");
+    await page.getByRole("link", { name: material, exact: true }).click();
     dialog = page.getByRole("dialog");
     await dialog.getByLabel("Quantité proposée").fill(String(quantity));
-    await dialog.getByRole("button", { name: "Proposer ce don" }).click();
+    await dialog
+      .getByRole("button", { name: "Vérifier le récapitulatif" })
+      .click();
+    await dialog
+      .getByRole("button", { name: "Confirmer la proposition" })
+      .click();
     await expect(
       page.getByText(
         "Proposition envoyée. L’administration examinera votre contribution.",
@@ -185,9 +210,7 @@ test("Parcours complet école validée, dons de 40 puis 60", async ({
     ).toBeVisible();
     await logout(page);
     await login(page, env.ADMIN_EMAIL, env.ADMIN_PASSWORD);
-    await page
-      .getByRole("button", { name: "Suivi des dons", exact: true })
-      .click();
+    await nav(page, "Gestion des dons");
     await page
       .getByRole("row")
       .filter({ hasText: material })
@@ -226,9 +249,7 @@ test("Parcours complet école validée, dons de 40 puis 60", async ({
     await dialog.getByRole("button", { name: "Fermer", exact: true }).click();
     await logout(page);
     await login(page, email, password);
-    await page
-      .getByRole("button", { name: "Suivi des dons", exact: true })
-      .click();
+    await nav(page, "Dons reçus et en cours");
     await page
       .getByRole("row")
       .filter({ hasText: material })
@@ -244,9 +265,9 @@ test("Parcours complet école validée, dons de 40 puis 60", async ({
       dialog.getByText(`Réception de ${quantity} article(s)`, { exact: false }),
     ).toBeVisible();
     await dialog.getByRole("button", { name: "Fermer", exact: true }).click();
-    await page.getByRole("button", { name: "Explorer les besoins" }).click();
-    const card = page.getByRole("article").filter({
-      has: page.getByRole("heading", { name: material, exact: true }),
+    await nav(page, "Mes besoins");
+    const card = page.getByTestId("need-row").filter({
+      has: page.getByRole("link", { name: material, exact: true }),
     });
     await expect(
       card.getByText(
